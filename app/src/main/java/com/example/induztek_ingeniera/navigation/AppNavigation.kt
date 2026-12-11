@@ -6,6 +6,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -15,21 +16,25 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ExitToApp
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Menu
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
@@ -54,24 +59,34 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.induztek_ingeniera.model.Rol
+import com.example.induztek_ingeniera.model.pruebasVisibles
+import com.example.induztek_ingeniera.ui.components.DialogoConfirmacion
+import com.example.induztek_ingeniera.ui.components.EstadoMensaje
 import com.example.induztek_ingeniera.ui.components.InduztekDrawer
 import com.example.induztek_ingeniera.ui.components.LogoInduztek
+import com.example.induztek_ingeniera.ui.screen.ClimaScreen
 import com.example.induztek_ingeniera.ui.screen.ComparacionScreen
-import com.example.induztek_ingeniera.ui.screen.EstadoMensaje
 import com.example.induztek_ingeniera.ui.screen.HistorialScreen
 import com.example.induztek_ingeniera.ui.screen.InicioScreen
 import com.example.induztek_ingeniera.ui.screen.LoginScreen
 import com.example.induztek_ingeniera.ui.screen.PerfilScreen
+import com.example.induztek_ingeniera.ui.screen.ProtocolosServidorScreen
 import com.example.induztek_ingeniera.ui.screen.RecuperarContrasenaScreen
 import com.example.induztek_ingeniera.ui.screen.RecursosScreen
 import com.example.induztek_ingeniera.ui.screen.RegistroScreen
 import com.example.induztek_ingeniera.ui.screen.RegistroUsuarioScreen
 import com.example.induztek_ingeniera.ui.screen.ResumenScreen
+import com.example.induztek_ingeniera.ui.screen.ServidorScreen
 import com.example.induztek_ingeniera.ui.screen.UsuariosScreen
 import com.example.induztek_ingeniera.ui.theme.AzulInduztek
+import com.example.induztek_ingeniera.ui.theme.AzulNoche
+import com.example.induztek_ingeniera.ui.theme.CobreClaro
 import com.example.induztek_ingeniera.ui.theme.DegradadoInduztek
+import com.example.induztek_ingeniera.viewmodel.ClimaViewModel
+import com.example.induztek_ingeniera.viewmodel.ProtocolosServidorViewModel
 import com.example.induztek_ingeniera.viewmodel.PruebaViewModel
 import com.example.induztek_ingeniera.viewmodel.PruebaViewModelFactory
+import com.example.induztek_ingeniera.viewmodel.ServidorViewModel
 import com.example.induztek_ingeniera.viewmodel.UsuarioViewModel
 import kotlinx.coroutines.launch
 
@@ -89,6 +104,7 @@ fun AppNavigation(
     val viewModel: PruebaViewModel = viewModel(factory = factory)
     val usuarioViewModel: UsuarioViewModel = viewModel(factory = factory)
     val usuarioEstado by usuarioViewModel.uiState.collectAsStateWithLifecycle()
+    val pruebaEstado by viewModel.uiState.collectAsStateWithLifecycle()
 
     // Mientras se lee la sesión guardada se muestra el logo (evita parpadear el Login)
     if (usuarioEstado.verificandoSesion) {
@@ -145,6 +161,21 @@ fun AppNavigation(
         }
     }
 
+    // Mensajes de las pruebas (guardada, editada, eliminada...) en un solo lugar: así el aviso
+    // sigue visible aunque se cambie de pantalla. Al eliminar ofrece "Deshacer".
+    LaunchedEffect(pruebaEstado.mensaje) {
+        val texto = pruebaEstado.mensaje ?: return@LaunchedEffect
+        val puedeDeshacer = pruebaEstado.ultimaEliminada != null
+        val resultado = snackbarHostState.showSnackbar(
+            message = texto,
+            actionLabel = if (puedeDeshacer) "Deshacer" else null,
+            withDismissAction = !puedeDeshacer,
+            duration = if (puedeDeshacer) SnackbarDuration.Long else SnackbarDuration.Short
+        )
+        if (resultado == SnackbarResult.ActionPerformed) viewModel.deshacerEliminacion()
+        else viewModel.mensajeMostrado()
+    }
+
     // Navega desde el menú sin apilar la misma pantalla muchas veces
     val navegarMenu: (Screen) -> Unit = { screen ->
         scope.launch { drawerState.close() }
@@ -166,18 +197,17 @@ fun AppNavigation(
     }
 
     if (confirmarSalida) {
-        AlertDialog(
-            onDismissRequest = { confirmarSalida = false },
-            title = { Text("¿Cerrar sesión?") },
-            text = { Text("Tus pruebas quedan guardadas en el teléfono. Para volver a entrar necesitarás tu contraseña.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmarSalida = false
-                    viewModel.limpiarFormulario()                     // No deja datos a medio escribir
-                    usuarioViewModel.cerrarSesion()
-                }) { Text("Cerrar sesión") }
+        DialogoConfirmacion(
+            titulo = "¿Cerrar sesión?",
+            texto = "Tus pruebas quedan guardadas en el teléfono. Para volver a entrar necesitarás tu contraseña.",
+            textoConfirmar = "Cerrar sesión",
+            icono = Icons.AutoMirrored.Filled.ExitToApp,
+            onConfirmar = {
+                confirmarSalida = false
+                viewModel.limpiarFormulario()                     // No deja datos a medio escribir
+                usuarioViewModel.cerrarSesion()
             },
-            dismissButton = { TextButton(onClick = { confirmarSalida = false }) { Text("Cancelar") } }
+            onCancelar = { confirmarSalida = false }
         )
     }
 
@@ -196,6 +226,7 @@ fun AppNavigation(
             )
         }
     ) {
+        val colorBarra = if (isSystemInDarkTheme()) AzulNoche else AzulInduztek
         Scaffold(
             // Las pantallas de cuenta dibujan su fondo de color hasta el borde superior
             contentWindowInsets = if (pantallaActual.esAcceso) WindowInsets(0) else ScaffoldDefaults.contentWindowInsets,
@@ -204,8 +235,8 @@ fun AppNavigation(
                     CenterAlignedTopAppBar(
                         title = { Text(pantallaActual.titulo) },
                         colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
-                            // Azul de marca con texto blanco, igual en modo claro y oscuro
-                            containerColor = AzulInduztek,
+                            // Azul de marca con texto blanco (más profundo en modo oscuro)
+                            containerColor = colorBarra,
                             titleContentColor = Color.White,
                             navigationIconContentColor = Color.White,
                             actionIconContentColor = Color.White
@@ -231,7 +262,16 @@ fun AppNavigation(
                     )
                 }
             },
-            snackbarHost = { SnackbarHost(snackbarHostState) }
+            snackbarHost = {
+                // Snackbar con la forma y colores del tema (acción en cobre claro)
+                SnackbarHost(snackbarHostState) { datos ->
+                    Snackbar(
+                        snackbarData = datos,
+                        shape = MaterialTheme.shapes.small,
+                        actionColor = CobreClaro
+                    )
+                }
+            }
         ) { innerPadding ->
             NavHost(
                 navController = navController,
@@ -278,9 +318,10 @@ fun AppNavigation(
                     )
                 }
                 composable(Screen.Registro.route) {
+                    // Si quedó una edición a medias, el registro empieza con el formulario vacío
+                    LaunchedEffect(Unit) { viewModel.prepararNuevaPrueba() }
                     RegistroScreen(
                         viewModel = viewModel,
-                        snackbarHostState = snackbarHostState,
                         usuario = usuario,
                         onGuardada = { id ->
                             // Transferencia de datos: el id viaja a la pantalla Resumen
@@ -294,6 +335,7 @@ fun AppNavigation(
                     HistorialScreen(
                         viewModel = viewModel,
                         onVerPrueba = { id -> navController.navigate(Screen.Resumen.crearRuta(id)) },
+                        onEditarPrueba = { id -> navController.navigate(Screen.EditarPrueba.crearRuta(id)) },
                         onIrRegistro = { navegarMenu(Screen.Registro) }
                     )
                 }
@@ -309,8 +351,26 @@ fun AppNavigation(
                         onComparar = if (rol.puedeComparar) {
                             { id -> navController.navigate(Screen.Comparacion.crearRuta(id)) }
                         } else null,
+                        onEditar = { id -> navController.navigate(Screen.EditarPrueba.crearRuta(id)) },
+                        onEliminada = { navController.popBackStack() },
                         onIrHistorial = { navegarMenu(Screen.Historial) },
                         onRegistrarOtra = { navegarMenu(Screen.Registro) }
+                    )
+                }
+                composable(
+                    route = Screen.EditarPrueba.route,
+                    arguments = listOf(navArgument(Screen.ARG_PRUEBA_ID) { type = NavType.LongType })
+                ) { entry ->
+                    val pruebaId = entry.arguments?.getLong(Screen.ARG_PRUEBA_ID) ?: 0L
+                    // Cuando Room ya entregó la lista, copia la prueba al formulario (una sola vez)
+                    LaunchedEffect(pruebaId, pruebaEstado.cargando) {
+                        if (!pruebaEstado.cargando) viewModel.cargarParaEditar(pruebaId)
+                    }
+                    RegistroScreen(
+                        viewModel = viewModel,
+                        usuario = usuario,
+                        onGuardada = { navController.popBackStack() },     // Vuelve al resumen o historial
+                        onCancelar = { navController.popBackStack() }
                     )
                 }
                 composable(
@@ -322,7 +382,11 @@ fun AppNavigation(
                 ) { entry ->
                     val pruebaId = entry.arguments?.getLong(Screen.ARG_PRUEBA_ID)?.takeIf { it > 0 }
                     if (!rol.puedeComparar) {
-                        EstadoMensaje("Acceso restringido", "Comparar pruebas está disponible para supervisores y administradores.")
+                        EstadoMensaje(
+                            titulo = "Acceso restringido",
+                            detalle = "Comparar pruebas está disponible para supervisores y administradores.",
+                            icono = Icons.Filled.Lock
+                        )
                         return@composable
                     }
                     ComparacionScreen(
@@ -337,6 +401,29 @@ fun AppNavigation(
                 }
                 composable(Screen.Perfil.route) {
                     PerfilScreen(viewModel = usuarioViewModel)
+                }
+                composable(Screen.Servidor.route) {
+                    // El ViewModel nace al abrir esta pantalla: recién ahí se consulta el servidor
+                    val servidorViewModel: ServidorViewModel = viewModel(factory = factory)
+                    val estadoPruebas by viewModel.uiState.collectAsStateWithLifecycle()
+                    ServidorScreen(
+                        viewModel = servidorViewModel,
+                        pruebas = estadoPruebas.pruebasVisibles()    // Técnico: envía solo las suyas
+                    )
+                }
+                composable(Screen.ProtocolosServidor.route) {
+                    // CRUD contra protocolos-service (crear, listar, editar, eliminar)
+                    val protocolosViewModel: ProtocolosServidorViewModel = viewModel(factory = factory)
+                    ProtocolosServidorScreen(
+                        viewModel = protocolosViewModel,
+                        snackbarHostState = snackbarHostState,
+                        nombreUsuario = usuario?.nombre.orEmpty()
+                    )
+                }
+                composable(Screen.Clima.route) {
+                    // API externa: no usa Room ni los microservicios propios
+                    val climaViewModel: ClimaViewModel = viewModel(factory = factory)
+                    ClimaScreen(viewModel = climaViewModel)
                 }
                 composable(Screen.Recursos.route) {
                     RecursosScreen(onIrRegistro = { navegarMenu(Screen.Registro) })

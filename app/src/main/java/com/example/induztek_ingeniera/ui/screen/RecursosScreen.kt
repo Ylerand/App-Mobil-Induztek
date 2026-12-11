@@ -88,7 +88,7 @@ private val secciones = listOf(
         listOf(
             "1. Registrar prueba: completa el formulario; los campos con error se marcan en rojo.",
             "2. Al guardar se abre el Resumen, que puedes compartir con el botón Compartir.",
-            "3. Historial: busca por código, ensayo o instalación y toca una prueba para ver su resumen.",
+            "3. Historial: busca por código, ensayo o instalación; toca una prueba para ver su resumen o usa el menú ⋮ para editarla o eliminarla (con opción Deshacer).",
             "4. Comparar: elige una prueba y otra anterior del mismo equipo, ensayo y unidad."
         )
     )

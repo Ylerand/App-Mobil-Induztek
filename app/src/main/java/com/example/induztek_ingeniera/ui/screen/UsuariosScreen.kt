@@ -23,6 +23,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.induztek_ingeniera.ui.components.EstadoCargando
+import com.example.induztek_ingeniera.ui.components.EstadoMensaje
 import com.example.induztek_ingeniera.model.Rol
 import com.example.induztek_ingeniera.model.Usuario
 import com.example.induztek_ingeniera.ui.components.AvatarUsuario

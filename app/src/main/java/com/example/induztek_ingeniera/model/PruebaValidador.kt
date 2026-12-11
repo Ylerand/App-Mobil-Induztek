@@ -58,4 +58,34 @@ object PruebaValidador {
             rolRegistro = rolRegistro
         )
     }
+
+    /** Copia los datos de una prueba guardada al formulario (para editarla). */
+    fun llenarFormulario(estado: PruebaUiState, prueba: Prueba): PruebaUiState = estado.copy(
+        tipoEquipo = prueba.tipoEquipo,
+        codigoEquipo = prueba.codigoEquipo,
+        tipoPrueba = prueba.tipoPrueba,
+        instalacion = prueba.instalacion,
+        valorMedicion = textoEditable(prueba.valorMedicion),
+        unidadMedicion = prueba.unidadMedicion,
+        observaciones = prueba.observaciones,
+        errores = PruebaErrores(),
+        editandoId = prueba.id
+    )
+
+    /**
+     * Arma la prueba editada: toma los campos nuevos del formulario y conserva
+     * el id, la fecha y el autor originales (editar no cambia quién la registró).
+     */
+    fun aplicarCambios(estado: PruebaUiState, original: Prueba): Prueba? =
+        crearPrueba(
+            estado,
+            registradoPor = original.registradoPor,
+            fechaHora = original.fechaHora,
+            registradoPorEmail = original.registradoPorEmail,
+            rolRegistro = original.rolRegistro
+        )?.copy(id = original.id)
+
+    /** Valor completo con coma decimal y sin separador de miles, ej: 1250.5 -> "1250,5". */
+    fun textoEditable(valor: Double): String =
+        java.math.BigDecimal.valueOf(valor).stripTrailingZeros().toPlainString().replace('.', ',')
 }

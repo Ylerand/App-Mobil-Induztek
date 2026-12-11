@@ -1,6 +1,8 @@
 package com.example.induztek_ingeniera.model
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertNull
 import org.junit.Test
 
@@ -43,5 +45,25 @@ class ComparacionPruebasTest {
     @Test
     fun formatearValor_usaComaDecimal() {
         assertEquals("1.250,5", formatearValor(1250.5))
+    }
+
+    // --- Aviso de variación (umbral 20 %, igual que el backend) ---
+
+    @Test
+    fun superaUmbral_alSubirMasDe20PorCiento() {
+        val c = ComparacionPruebas(actual = prueba(2, 130.0, 200), anterior = prueba(1, 100.0, 100))   // +30 %
+        assertTrue(c.superaUmbral)
+    }
+
+    @Test
+    fun noSuperaUmbral_conExactamente20PorCiento() {
+        val c = ComparacionPruebas(actual = prueba(2, 80.0, 200), anterior = prueba(1, 100.0, 100))    // -20 % justo
+        assertFalse(c.superaUmbral)
+    }
+
+    @Test
+    fun noSuperaUmbral_siElAnteriorEsCero() {
+        val c = ComparacionPruebas(actual = prueba(2, 5.0, 200), anterior = prueba(1, 0.0, 100))       // Sin %
+        assertFalse(c.superaUmbral)
     }
 }

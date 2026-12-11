@@ -21,4 +21,12 @@ class PruebaRepository(private val pruebaDao: PruebaDao) {
     /** Busca una prueba por id. */
     suspend fun obtener(id: Long): Prueba? =
         pruebaDao.obtenerPorId(id)?.toModel()
+
+    /** Guarda los cambios de una prueba editada. true = se encontró y se actualizó. */
+    suspend fun actualizar(prueba: Prueba): Boolean =
+        pruebaDao.actualizar(prueba.toEntity()) > 0
+
+    /** Elimina la prueba del teléfono. true = se borró. */
+    suspend fun eliminar(prueba: Prueba): Boolean =
+        pruebaDao.eliminar(prueba.toEntity()) > 0
 }

@@ -1,5 +1,12 @@
 package com.example.induztek_ingeniera.ui.screen
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -14,21 +21,28 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.induztek_ingeniera.ui.components.EstadoCargando
+import com.example.induztek_ingeniera.ui.components.EstadoMensaje
 import com.example.induztek_ingeniera.model.ComparacionPruebas
 import com.example.induztek_ingeniera.model.Prueba
 import com.example.induztek_ingeniera.model.fechaTexto
@@ -56,7 +70,7 @@ fun ComparacionScreen(
     when {
         estado.cargando -> { EstadoCargando(); return }
         estado.error != null -> {
-            EstadoMensaje("Ocurrió un problema", estado.error!!, "Reintentar", viewModel::cargarPruebas)
+            EstadoMensaje("Ocurrió un problema", estado.error!!, "Reintentar", viewModel::cargarPruebas, esError = true)
             return
         }
         estado.pruebas.size < 2 -> {
@@ -190,12 +204,50 @@ fun TablaComparacion(comparacion: ComparacionPruebas) {
                 valor = textoDiferencia(comparacion),
                 color = colorDiferencia(comparacion.diferencia)
             )
+            AvisoVariacion(comparacion)                                   // Aparece animado si varía más de 20 %
             Text(
                 "La diferencia es actual − anterior. La app no evalúa si el valor cumple una norma; " +
                         "esa decisión la toma el profesional a cargo.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+        }
+    }
+}
+
+/**
+ * Respuesta dinámica: si la variación supera el umbral, el aviso entra deslizándose
+ * y el fondo cambia de color suavemente; si vuelve a estar bajo el umbral, se oculta.
+ */
+@Composable
+private fun AvisoVariacion(comparacion: ComparacionPruebas) {
+    val alerta = comparacion.superaUmbral
+    val fondo by animateColorAsState(                                     // Transición de color
+        targetValue = if (alerta) MaterialTheme.colorScheme.errorContainer
+        else MaterialTheme.colorScheme.surfaceVariant,
+        animationSpec = tween(durationMillis = 500),
+        label = "fondoAviso"
+    )
+    AnimatedVisibility(
+        visible = alerta,
+        enter = expandVertically(tween(400)) + fadeIn(tween(400)),        // Entra desde arriba
+        exit = shrinkVertically(tween(300)) + fadeOut(tween(300))         // Sale encogiéndose
+    ) {
+        Surface(color = fondo, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) {
+            Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    Icons.Filled.Warning,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onErrorContainer
+                )
+                Text(
+                    "Variación sobre ${formatearValor(ComparacionPruebas.UMBRAL_ALERTA_PCT)} %: revisar el equipo",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                    modifier = Modifier.padding(start = 8.dp)
+                )
+            }
         }
     }
 }

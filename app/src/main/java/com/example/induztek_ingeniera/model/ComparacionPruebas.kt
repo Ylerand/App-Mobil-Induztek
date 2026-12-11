@@ -16,7 +16,14 @@ data class ComparacionPruebas(
         get() = if (anterior.valorMedicion == 0.0) null
         else diferencia / abs(anterior.valorMedicion) * 100.0
 
+    /** true si la variación supera el umbral de alerta (misma regla que el backend: más de 20 %). */
+    val superaUmbral: Boolean
+        get() = diferenciaPorcentual?.let { abs(it) > UMBRAL_ALERTA_PCT } ?: false   // Sin % (anterior = 0) no hay alerta
+
     companion object {
+        /** Variación máxima aceptada antes de avisar, igual que ComparadorHistorial del backend. */
+        const val UMBRAL_ALERTA_PCT = 20.0
+
         /** Dos pruebas se pueden comparar si son del mismo equipo, ensayo y unidad. */
         fun sonComparables(a: Prueba, b: Prueba): Boolean =
             a.id != b.id &&

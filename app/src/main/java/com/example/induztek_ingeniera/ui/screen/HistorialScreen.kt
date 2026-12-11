@@ -9,65 +9,101 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.induztek_ingeniera.model.Prueba
 import com.example.induztek_ingeniera.model.fechaTexto
 import com.example.induztek_ingeniera.model.pruebasVisibles
+import com.example.induztek_ingeniera.model.puedeModificar
 import com.example.induztek_ingeniera.model.valorTexto
+import com.example.induztek_ingeniera.ui.components.DialogoConfirmacion
+import com.example.induztek_ingeniera.ui.components.Espacio
+import com.example.induztek_ingeniera.ui.components.EstadoCargando
+import com.example.induztek_ingeniera.ui.components.EstadoMensaje
+import com.example.induztek_ingeniera.ui.components.Etiqueta
+import com.example.induztek_ingeniera.ui.components.InsigniaEquipo
 import com.example.induztek_ingeniera.viewmodel.PruebaViewModel
 
-/** Historial: pruebas guardadas en Room (el técnico ve las suyas), con búsqueda por equipo, ensayo o instalación. */
+/**
+ * Historial: pruebas guardadas en Room (el técnico ve las suyas), con búsqueda
+ * por equipo, ensayo o instalación. Cada tarjeta tiene un menú para Editar o Eliminar.
+ */
 @Composable
 fun HistorialScreen(
     viewModel: PruebaViewModel,
     onVerPrueba: (Long) -> Unit,
+    onEditarPrueba: (Long) -> Unit,
     onIrRegistro: () -> Unit
 ) {
     val estado by viewModel.uiState.collectAsStateWithLifecycle()
     var filtro by rememberSaveable { mutableStateOf("") }          // Texto de búsqueda
+    var aEliminar by remember { mutableStateOf<Prueba?>(null) }   // Prueba que espera confirmación
     val pruebas = estado.pruebasVisibles()                         // Técnico: solo las suyas
 
+    // Confirmación antes de borrar (no se borra con un solo toque)
+    aEliminar?.let { p ->
+        DialogoConfirmacion(
+            titulo = "¿Eliminar prueba?",
+            texto = "Se eliminará ${p.tipoPrueba} de ${p.codigoEquipo} (${p.fechaTexto()}). " +
+                    "Podrás deshacerlo desde el aviso inferior.",
+            textoConfirmar = "Eliminar",
+            icono = Icons.Filled.Delete,
+            peligroso = true,
+            onConfirmar = {
+                viewModel.eliminarPrueba(p)
+                aEliminar = null
+            },
+            onCancelar = { aEliminar = null }
+        )
+    }
+
     when {
-        estado.cargando -> EstadoCargando()
+        estado.cargando -> EstadoCargando("Cargando historial...")
         estado.error != null -> EstadoMensaje(
             titulo = "Ocurrió un problema",
             detalle = estado.error!!,
             textoBoton = "Reintentar",
-            onBoton = viewModel::cargarPruebas
+            onBoton = viewModel::cargarPruebas,
+            esError = true
         )
         pruebas.isEmpty() -> EstadoMensaje(
             titulo = if (estado.verTodas) "Aún no hay pruebas guardadas" else "Aún no registras pruebas",
             detalle = if (estado.verTodas) "Registra la primera prueba en terreno y aparecerá aquí."
             else "Como técnico ves las pruebas que registras tú. Registra la primera y aparecerá aquí.",
             textoBoton = "Registrar prueba",
-            onBoton = onIrRegistro
+            onBoton = onIrRegistro,
+            icono = Icons.AutoMirrored.Filled.List
         )
         else -> {
             // Filtra por código, tipo de equipo, ensayo o instalación (sin distinguir mayúsculas)
@@ -75,132 +111,154 @@ fun HistorialScreen(
                 filtro.isBlank() || listOf(p.codigoEquipo, p.tipoEquipo, p.tipoPrueba, p.instalacion)
                     .any { it.contains(filtro.trim(), ignoreCase = true) }
             }
-            Column(Modifier.fillMaxSize()) {
-                OutlinedTextField(
-                    value = filtro,
-                    onValueChange = { filtro = it },
-                    label = { Text("Buscar equipo, ensayo o instalación") },
-                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-                    trailingIcon = {
-                        if (filtro.isNotEmpty()) {
-                            IconButton(onClick = { filtro = "" }) {
-                                Icon(Icons.Filled.Clear, contentDescription = "Borrar búsqueda")
+            Box(Modifier.fillMaxSize()) {
+                Column(Modifier.fillMaxSize()) {
+                    OutlinedTextField(
+                        value = filtro,
+                        onValueChange = { filtro = it },
+                        placeholder = { Text("Buscar equipo, ensayo o instalación") },
+                        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                        trailingIcon = {
+                            if (filtro.isNotEmpty()) {
+                                IconButton(onClick = { filtro = "" }) {
+                                    Icon(Icons.Filled.Clear, contentDescription = "Borrar búsqueda")
+                                }
                             }
-                        }
-                    },
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp)
-                )
-                Text(
-                    "${visibles.size} de ${pruebas.size} pruebas",
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.padding(horizontal = 16.dp)
-                )
-                if (visibles.isEmpty()) {
-                    EstadoMensaje(
-                        titulo = "Sin resultados",
-                        detalle = "Ninguna prueba coincide con \"$filtro\".",
-                        textoBoton = "Limpiar búsqueda",
-                        onBoton = { filtro = "" }
+                        },
+                        singleLine = true,
+                        shape = MaterialTheme.shapes.extraLarge,               // Buscador tipo "píldora"
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = Espacio.pantalla, end = Espacio.pantalla, top = Espacio.pantalla)
                     )
-                } else {
-                    LazyColumn(
-                        contentPadding = PaddingValues(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        items(visibles, key = { it.id }) { prueba ->
-                            TarjetaPrueba(prueba = prueba, onClick = { onVerPrueba(prueba.id) })
+                    Text(
+                        if (filtro.isBlank()) "${pruebas.size} pruebas guardadas" else "${visibles.size} de ${pruebas.size} pruebas",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = Espacio.pantalla + 4.dp, vertical = 8.dp)
+                    )
+                    if (visibles.isEmpty()) {
+                        EstadoMensaje(
+                            titulo = "Sin resultados",
+                            detalle = "Ninguna prueba coincide con \"$filtro\".",
+                            textoBoton = "Limpiar búsqueda",
+                            onBoton = { filtro = "" },
+                            icono = Icons.Filled.Search
+                        )
+                    } else {
+                        LazyColumn(
+                            // Espacio abajo para que el botón flotante no tape la última tarjeta
+                            contentPadding = PaddingValues(start = Espacio.pantalla, end = Espacio.pantalla, bottom = 96.dp),
+                            verticalArrangement = Arrangement.spacedBy(Espacio.entreTarjetas)
+                        ) {
+                            items(visibles, key = { it.id }) { prueba ->
+                                val editable = estado.puedeModificar(prueba)
+                                TarjetaPrueba(
+                                    prueba = prueba,
+                                    modifier = Modifier.animateItem(),          // Anima al eliminar, deshacer o filtrar
+                                    onClick = { onVerPrueba(prueba.id) },
+                                    onEditar = if (editable) ({ onEditarPrueba(prueba.id) }) else null,
+                                    onEliminar = if (editable) ({ aEliminar = prueba }) else null
+                                )
+                            }
                         }
                     }
                 }
+                // Botón flotante: registrar una prueba nueva
+                ExtendedFloatingActionButton(
+                    onClick = onIrRegistro,
+                    icon = { Icon(Icons.Filled.Add, contentDescription = null) },
+                    text = { Text("Nueva prueba") },
+                    containerColor = MaterialTheme.colorScheme.secondary,
+                    contentColor = MaterialTheme.colorScheme.onSecondary,
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(Espacio.pantalla)
+                )
             }
         }
     }
 }
 
-/** Tarjeta de una prueba en la lista. */
+/**
+ * Tarjeta de una prueba en la lista: insignia del equipo, datos principales y valor medido.
+ * Si se entregan [onEditar] / [onEliminar], aparece el menú de tres puntos con esas opciones.
+ */
 @Composable
-fun TarjetaPrueba(prueba: Prueba, onClick: () -> Unit) {
+fun TarjetaPrueba(
+    prueba: Prueba,
+    onClick: () -> Unit,
+    onEditar: (() -> Unit)? = null,
+    onEliminar: (() -> Unit)? = null,
+    modifier: Modifier = Modifier
+) {
+    var menuAbierto by remember { mutableStateOf(false) }
     ElevatedCard(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
     ) {
-        Column(Modifier.padding(16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    prueba.codigoEquipo,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.weight(1f)
-                )
-                // Valor medido en una etiqueta de color
-                Surface(
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    shape = RoundedCornerShape(50)
-                ) {
+        Row(
+            Modifier.padding(start = 14.dp, top = 14.dp, bottom = 14.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            InsigniaEquipo(prueba.codigoEquipo)
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        prueba.valorTexto(),
-                        style = MaterialTheme.typography.titleSmall,
+                        prueba.codigoEquipo,
+                        style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                        modifier = Modifier.weight(1f)
                     )
+                    Etiqueta(prueba.valorTexto())                       // Valor medido destacado
                 }
+                Text(
+                    prueba.tipoPrueba,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.secondary,
+                    fontWeight = FontWeight.Medium
+                )
+                Text(
+                    "${prueba.tipoEquipo} · ${prueba.instalacion}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    if (prueba.registradoPor.isBlank()) prueba.fechaTexto() else "${prueba.fechaTexto()} · ${prueba.registradoPor}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
-            Text(prueba.tipoPrueba, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.secondary)
-            Text(
-                "${prueba.tipoEquipo} · ${prueba.instalacion}",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Text(
-                if (prueba.registradoPor.isBlank()) prueba.fechaTexto() else "${prueba.fechaTexto()} · ${prueba.registradoPor}",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-    }
-}
-
-// ----------------- ESTADOS DE PANTALLA (reutilizados por las otras pantallas) -----------------
-
-/** Estado de carga: mientras Room entrega los datos. */
-@Composable
-fun EstadoCargando() {
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        CircularProgressIndicator()
-    }
-}
-
-/** Estado vacío o de error, con un botón que lleva a la acción útil. */
-@Composable
-fun EstadoMensaje(
-    titulo: String,
-    detalle: String,
-    textoBoton: String? = null,
-    onBoton: () -> Unit = {}
-) {
-    Box(
-        Modifier
-            .fillMaxSize()
-            .padding(24.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(titulo, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
-            Spacer(Modifier.height(8.dp))
-            Text(
-                detalle,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center
-            )
-            if (textoBoton != null) {
-                Spacer(Modifier.height(16.dp))
-                Button(onClick = onBoton) { Text(textoBoton) }
+            if (onEditar != null || onEliminar != null) {
+                Box {
+                    IconButton(onClick = { menuAbierto = true }) {
+                        Icon(Icons.Filled.MoreVert, contentDescription = "Opciones de la prueba")
+                    }
+                    DropdownMenu(expanded = menuAbierto, onDismissRequest = { menuAbierto = false }) {
+                        if (onEditar != null) {
+                            DropdownMenuItem(
+                                text = { Text("Editar") },
+                                leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },
+                                onClick = { menuAbierto = false; onEditar() }
+                            )
+                        }
+                        if (onEliminar != null) {
+                            DropdownMenuItem(
+                                text = { Text("Eliminar", color = MaterialTheme.colorScheme.error) },
+                                leadingIcon = {
+                                    Icon(Icons.Filled.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error)
+                                },
+                                onClick = { menuAbierto = false; onEliminar() }
+                            )
+                        }
+                    }
+                }
+            } else {
+                Spacer(Modifier.width(10.dp))
             }
         }
     }

@@ -17,10 +17,18 @@ sealed class Screen(val route: String, val titulo: String, val esAcceso: Boolean
     data object Recursos : Screen("recursos", "Recursos del caso")
     data object Usuarios : Screen("usuarios", "Usuarios y roles")      // Solo Admin
     data object Perfil : Screen("perfil", "Mi perfil")
+    data object Servidor : Screen("servidor", "Servidor y sincronización")   // Retrofit -> backend
+    data object ProtocolosServidor : Screen("protocolos_servidor", "Protocolos en el servidor")   // CRUD
+    data object Clima : Screen("clima", "Clima en terreno")                  // API externa
 
     /** Resumen de una prueba: recibe el id por la ruta. */
     data object Resumen : Screen("resumen/{$ARG_PRUEBA_ID}", "Resumen de la prueba") {
         fun crearRuta(pruebaId: Long) = "resumen/$pruebaId"
+    }
+
+    /** Editar una prueba guardada: reutiliza el formulario de Registro con los datos cargados. */
+    data object EditarPrueba : Screen("editar_prueba/{$ARG_PRUEBA_ID}", "Editar prueba") {
+        fun crearRuta(pruebaId: Long) = "editar_prueba/$pruebaId"
     }
 
     /** Comparación: el id es opcional (desde el menú se elige la prueba en la pantalla). */
@@ -36,7 +44,7 @@ sealed class Screen(val route: String, val titulo: String, val esAcceso: Boolean
         val todas: List<Screen> by lazy {
             listOf(
                 Login, RegistroUsuario, RecuperarContrasena,
-                Inicio, Registro, Historial, Recursos, Usuarios, Perfil, Resumen, Comparacion
+                Inicio, Registro, Historial, Recursos, Usuarios, Perfil, Servidor, ProtocolosServidor, Clima, Resumen, EditarPrueba, Comparacion
             )
         }
 

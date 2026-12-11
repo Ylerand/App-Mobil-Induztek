@@ -1,7 +1,6 @@
 package com.example.induztek_ingeniera.ui.screen
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,14 +16,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.Surface
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -40,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.induztek_ingeniera.model.Rol
 import com.example.induztek_ingeniera.model.pruebasVisibles
+import com.example.induztek_ingeniera.ui.components.TituloSeccion
 import com.example.induztek_ingeniera.ui.theme.DegradadoInduztek
 import com.example.induztek_ingeniera.viewmodel.PruebaViewModel
 
@@ -106,36 +106,51 @@ fun InicioScreen(
             }
         }
 
-        // Última prueba guardada (o invitación a registrar la primera)
-        if (!estado.cargando && estado.error == null) {
-            if (pruebas.isEmpty()) {
-                Text(
-                    "Aún no hay pruebas guardadas en este teléfono. Empieza registrando la primera.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            } else {
-                Text("Última prueba registrada", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
-                TarjetaPrueba(prueba = pruebas.first(), onClick = { onVerPrueba(pruebas.first().id) })
+        // Accesos rápidos en cuadrícula de 2 columnas, cada uno con su color
+        TituloSeccion("Accesos rápidos")
+        val esquema = MaterialTheme.colorScheme
+        val accesos = buildList {
+            add(DatosAcceso(Icons.Filled.Add, "Registrar", "Nueva prueba", esquema.secondaryContainer, esquema.onSecondaryContainer, onIrRegistro))
+            add(DatosAcceso(Icons.AutoMirrored.Filled.List, "Historial", "Editar y eliminar", esquema.primaryContainer, esquema.onPrimaryContainer, onIrHistorial))
+            if (rol.puedeComparar) {
+                add(DatosAcceso(Icons.Filled.Search, "Comparar", "Con mediciones anteriores", esquema.tertiaryContainer, esquema.onTertiaryContainer, onIrComparacion))
+            }
+            if (rol.puedeGestionarUsuarios) {
+                add(DatosAcceso(Icons.Filled.Person, "Usuarios", "Roles y permisos", esquema.secondaryContainer, esquema.onSecondaryContainer, onIrUsuarios))
+            }
+            add(DatosAcceso(Icons.Filled.Info, "Recursos", "Contexto del caso", esquema.surfaceContainerHighest, esquema.onSurfaceVariant, onIrRecursos))
+        }
+        accesos.chunked(2).forEach { fila ->
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                fila.forEach { AccesoRapido(it, Modifier.weight(1f)) }
+                if (fila.size == 1) Spacer(Modifier.weight(1f))            // Fila impar: deja el hueco
             }
         }
 
-        // Accesos a las funciones principales, cada uno con su color
-        Text("¿Qué quieres hacer?", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
-        Acceso(Icons.Filled.Add, "Registrar prueba", "Ingresa los datos y la medición de un ensayo",
-            MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.secondary, onIrRegistro)
-        Acceso(Icons.AutoMirrored.Filled.List, "Historial", "Consulta las pruebas guardadas por equipo",
-            MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.primary, onIrHistorial)
-        if (rol.puedeComparar) {
-            Acceso(Icons.Filled.Search, "Comparar pruebas", "Compara una prueba con otra anterior del mismo equipo",
-                MaterialTheme.colorScheme.tertiaryContainer, MaterialTheme.colorScheme.tertiary, onIrComparacion)
+        // Últimas pruebas guardadas (o invitación a registrar la primera)
+        if (!estado.cargando && estado.error == null) {
+            TituloSeccion("Últimas pruebas") {
+                if (pruebas.isNotEmpty()) TextButton(onClick = onIrHistorial) { Text("Ver todas") }
+            }
+            if (pruebas.isEmpty()) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        "Aún no hay pruebas guardadas en este teléfono. Empieza registrando la primera.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(16.dp)
+                    )
+                }
+            } else {
+                pruebas.take(3).forEach { prueba ->
+                    TarjetaPrueba(prueba = prueba, onClick = { onVerPrueba(prueba.id) })
+                }
+            }
         }
-        if (rol.puedeGestionarUsuarios) {
-            Acceso(Icons.Filled.Person, "Usuarios y roles", "Asigna el rol de técnico, supervisor o administrador",
-                MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.secondary, onIrUsuarios)
-        }
-        Acceso(Icons.Filled.Info, "Recursos del caso", "Contexto, datos necesarios y referencia de ensayos",
-            MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.onSurfaceVariant, onIrRecursos)
     }
 }
 
@@ -154,37 +169,40 @@ private fun Cifra(valor: String, etiqueta: String, modifier: Modifier = Modifier
     }
 }
 
-/** Tarjeta de acceso a una función, con su ícono sobre un círculo de color. */
+/** Datos de un acceso rápido de la cuadrícula. */
+private data class DatosAcceso(
+    val icono: ImageVector,
+    val titulo: String,
+    val detalle: String,
+    val fondo: Color,
+    val contenido: Color,
+    val onClick: () -> Unit
+)
+
+/** Mosaico de acceso a una función: ícono, título y detalle sobre un fondo de color suave. */
 @Composable
-private fun Acceso(
-    icono: ImageVector,
-    titulo: String,
-    detalle: String,
-    fondoIcono: Color,
-    colorIcono: Color,
-    onClick: () -> Unit
-) {
-    ElevatedCard(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
+private fun AccesoRapido(acceso: DatosAcceso, modifier: Modifier = Modifier) {
+    Surface(
+        onClick = acceso.onClick,
+        color = acceso.fondo,
+        contentColor = acceso.contenido,
+        shape = MaterialTheme.shapes.medium,
+        modifier = modifier.height(116.dp)
     ) {
-        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.SpaceBetween) {
             Box(
                 Modifier
-                    .size(48.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(fondoIcono),
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(acceso.contenido.copy(alpha = 0.12f)),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(icono, contentDescription = null, tint = colorIcono)
+                Icon(acceso.icono, contentDescription = null)
             }
-            Spacer(Modifier.width(16.dp))
-            Column(Modifier.weight(1f)) {
-                Text(titulo, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                Text(detalle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Column {
+                Text(acceso.titulo, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(acceso.detalle, style = MaterialTheme.typography.bodySmall, maxLines = 1)
             }
-            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = colorIcono)
         }
     }
 }

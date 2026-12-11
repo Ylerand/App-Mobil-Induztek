@@ -18,10 +18,15 @@ data class PruebaUiState(
     val guardando: Boolean = false,
     val registroIdGuardado: Long? = null,
     val mensaje: String? = null,
-    val error: String? = null,                    // Error al leer o guardar en Room
+    val error: String? = null,                    // Error al leer el historial de Room
     val emailUsuario: String? = null,             // Usuario con sesión (para "mis pruebas")
-    val verTodas: Boolean = true                  // Supervisor y Admin ven las de todos
-)
+    val verTodas: Boolean = true,                 // Supervisor y Admin ven las de todos
+    val editandoId: Long? = null,                 // null = prueba nueva; con id = editando esa prueba
+    val ultimaEliminada: Prueba? = null           // Permite "Deshacer" en el Snackbar tras eliminar
+) {
+    /** true cuando el formulario está editando una prueba ya guardada. */
+    val esEdicion: Boolean get() = editandoId != null
+}
 
 /**
  * Pruebas que el usuario puede ver en Inicio e Historial:
@@ -30,3 +35,10 @@ data class PruebaUiState(
  */
 fun PruebaUiState.pruebasVisibles(): List<Prueba> =
     if (verTodas) pruebas else pruebas.filter { it.registradoPorEmail.equals(emailUsuario, ignoreCase = true) }
+
+/**
+ * Quién puede editar o eliminar una prueba: supervisor y admin, cualquiera;
+ * el técnico, solo las que registró él mismo.
+ */
+fun PruebaUiState.puedeModificar(prueba: Prueba): Boolean =
+    verTodas || prueba.registradoPorEmail.equals(emailUsuario, ignoreCase = true)

@@ -8,6 +8,7 @@ import com.example.induztek_ingeniera.model.Prueba
 import com.example.induztek_ingeniera.model.PruebaUiState
 import com.example.induztek_ingeniera.model.PruebaValidador
 import com.example.induztek_ingeniera.model.Usuario
+import com.example.induztek_ingeniera.model.puedeModificar
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -17,7 +18,7 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/** Lógica de presentación: formulario, lectura del historial y comparación de pruebas. */
+/** Lógica de presentación: formulario (crear y editar), historial, eliminar y comparación de pruebas. */
 class PruebaViewModel(private val repository: PruebaRepository) : ViewModel() {
 
     private val _uiState = MutableStateFlow(PruebaUiState())
@@ -90,7 +91,8 @@ class PruebaViewModel(private val repository: PruebaRepository) : ViewModel() {
                     unidadMedicion = elegir(nuevo.unidadMedicion != anterior.unidadMedicion, p.unidadMedicion, e.unidadMedicion),
                     observaciones = e.observaciones
                 ),
-                mensaje = null
+                mensaje = null,
+                ultimaEliminada = null
             )
         }
     }
@@ -99,13 +101,22 @@ class PruebaViewModel(private val repository: PruebaRepository) : ViewModel() {
     private fun elegir(cambio: Boolean, previo: String?, nuevo: String?): String? =
         if (cambio || previo != null) nuevo else previo
 
-    /** Valida todo el formulario y, si está correcto, guarda la prueba en Room a nombre del técnico. */
+    /**
+     * Valida todo el formulario y, si está correcto, lo guarda en Room:
+     * - prueba nueva: se inserta a nombre del usuario con sesión;
+     * - edición: se actualiza la misma fila (conserva id, fecha y autor originales).
+     */
     fun guardarPrueba(autor: Usuario?) {
         val estado = _uiState.value
         if (estado.guardando) return                                   // Evita doble click
         val errores = PruebaValidador.validar(estado)
         if (errores.hayErrores()) {
-            _uiState.update { it.copy(errores = errores, mensaje = "Revisa los campos marcados en rojo") }
+            _uiState.update { it.copy(errores = errores, mensaje = "Revisa los campos marcados en rojo", ultimaEliminada = null) }
+            return
+        }
+        val editandoId = estado.editandoId
+        if (editandoId != null) {
+            guardarEdicion(estado, editandoId)
             return
         }
         val prueba = PruebaValidador.crearPrueba(
@@ -118,20 +129,95 @@ class PruebaViewModel(private val repository: PruebaRepository) : ViewModel() {
             _uiState.update { it.copy(guardando = true, error = null, mensaje = null) }
             try {
                 val id = repository.guardar(prueba)
+                // Limpia el formulario pero conserva la lista y avisa el id para navegar al resumen
+                _uiState.update { it.sinFormulario().copy(registroIdGuardado = id, mensaje = "Prueba guardada en el teléfono") }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Exception) {
+                _uiState.update { it.copy(guardando = false, mensaje = "No se pudo guardar la prueba: ${e.message}", ultimaEliminada = null) }
+            }
+        }
+    }
+
+    /** Guarda los cambios de la prueba que se está editando. */
+    private fun guardarEdicion(estado: PruebaUiState, id: Long) {
+        val original = buscarPrueba(id)
+        val editada = original?.let { PruebaValidador.aplicarCambios(estado, it) }
+        if (editada == null) {
+            _uiState.update { it.sinFormulario().copy(mensaje = "La prueba ya no existe en el teléfono") }
+            return
+        }
+        viewModelScope.launch {
+            _uiState.update { it.copy(guardando = true, mensaje = null) }
+            try {
+                val ok = repository.actualizar(editada)
                 _uiState.update {
-                    // Limpia el formulario pero conserva la lista y avisa el id para navegar al resumen
-                    PruebaUiState(
-                        pruebas = it.pruebas,
-                        cargando = it.cargando,
-                        emailUsuario = it.emailUsuario,
-                        verTodas = it.verTodas,
-                        registroIdGuardado = id               // El Resumen confirma el guardado
-                    )
+                    if (ok) it.sinFormulario().copy(registroIdGuardado = id, mensaje = "Cambios guardados")
+                    else it.sinFormulario().copy(mensaje = "La prueba ya no existe en el teléfono")
                 }
             } catch (ce: CancellationException) {
                 throw ce
             } catch (e: Exception) {
-                _uiState.update { it.copy(guardando = false, error = "No se pudo guardar la prueba: ${e.message}") }
+                _uiState.update { it.copy(guardando = false, mensaje = "No se pudieron guardar los cambios: ${e.message}", ultimaEliminada = null) }
+            }
+        }
+    }
+
+    // ----------------- EDITAR Y ELIMINAR -----------------
+
+    /** Llena el formulario con una prueba guardada para editarla (no hace nada si ya se está editando). */
+    fun cargarParaEditar(id: Long) {
+        val estado = _uiState.value
+        if (estado.editandoId == id) return                          // Rotación: conserva lo ya escrito
+        val prueba = buscarPrueba(id)
+        when {
+            prueba == null -> _uiState.update { it.copy(mensaje = "No se encontró la prueba a editar", ultimaEliminada = null) }
+            !estado.puedeModificar(prueba) -> _uiState.update { it.copy(mensaje = "Solo puedes editar tus propias pruebas", ultimaEliminada = null) }
+            else -> _uiState.update { PruebaValidador.llenarFormulario(it.sinFormulario(), prueba) }
+        }
+    }
+
+    /** Pantalla "Registrar prueba": si quedó una edición a medias, empieza con el formulario vacío. */
+    fun prepararNuevaPrueba() {
+        if (_uiState.value.esEdicion) limpiarFormulario()
+    }
+
+    /** Elimina la prueba de Room. El Snackbar ofrece "Deshacer" mientras se muestra. */
+    fun eliminarPrueba(prueba: Prueba) {
+        if (!_uiState.value.puedeModificar(prueba)) {
+            _uiState.update { it.copy(mensaje = "Solo puedes eliminar tus propias pruebas", ultimaEliminada = null) }
+            return
+        }
+        viewModelScope.launch {
+            try {
+                if (repository.eliminar(prueba)) {
+                    _uiState.update {
+                        val base = if (it.editandoId == prueba.id) it.sinFormulario() else it   // Ya no se puede editar
+                        base.copy(mensaje = "Prueba ${prueba.codigoEquipo} eliminada", ultimaEliminada = prueba)
+                    }
+                } else {
+                    _uiState.update { it.copy(mensaje = "La prueba ya no existe en el teléfono", ultimaEliminada = null) }
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Exception) {
+                _uiState.update { it.copy(mensaje = "No se pudo eliminar la prueba: ${e.message}", ultimaEliminada = null) }
+            }
+        }
+    }
+
+    /** "Deshacer": vuelve a insertar la prueba eliminada con su mismo id. */
+    fun deshacerEliminacion() {
+        val prueba = _uiState.value.ultimaEliminada ?: return
+        _uiState.update { it.copy(ultimaEliminada = null) }
+        viewModelScope.launch {
+            try {
+                repository.guardar(prueba)
+                _uiState.update { it.copy(mensaje = "Prueba restaurada", ultimaEliminada = null) }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Exception) {
+                _uiState.update { it.copy(mensaje = "No se pudo restaurar la prueba: ${e.message}", ultimaEliminada = null) }
             }
         }
     }
@@ -141,17 +227,19 @@ class PruebaViewModel(private val repository: PruebaRepository) : ViewModel() {
         _uiState.update { it.copy(registroIdGuardado = null) }
     }
 
-    /** Oculta el mensaje (Snackbar) ya mostrado. */
+    /** Oculta el mensaje (Snackbar) ya mostrado; después ya no se puede deshacer. */
     fun mensajeMostrado() {
-        _uiState.update { it.copy(mensaje = null) }
+        _uiState.update { it.copy(mensaje = null, ultimaEliminada = null) }
     }
 
-    /** Limpia el formulario manualmente. */
+    /** Limpia el formulario manualmente (también sale del modo edición). */
     fun limpiarFormulario() {
-        _uiState.update {
-            PruebaUiState(pruebas = it.pruebas, cargando = it.cargando, emailUsuario = it.emailUsuario, verTodas = it.verTodas)
-        }
+        _uiState.update { it.sinFormulario() }
     }
+
+    /** Estado con el formulario vacío, conservando la lista y el usuario con sesión. */
+    private fun PruebaUiState.sinFormulario(): PruebaUiState =
+        PruebaUiState(pruebas = pruebas, cargando = cargando, error = error, emailUsuario = emailUsuario, verTodas = verTodas)
 
     // ----------------- COMPARACIÓN -----------------
 
