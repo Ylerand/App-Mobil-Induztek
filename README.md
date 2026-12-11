@@ -40,6 +40,20 @@ Planificación en Trello: _(pegar enlace del tablero)_ · Repositorios: _(pegar 
 Si el servidor o internet no están disponibles, las pantallas remotas muestran *"No hay conexión"* con **Reintentar**
 y las pruebas siguen guardadas en Room: la app funciona offline.
 
+### Capturas de la aplicación
+
+Tomadas en el emulador Pixel 6 (API 35) con el backend en ejecución. Datos ficticios.
+
+<table>
+<tr><td align="center"><img src="docs/capturas/login.png" width="220"><br><sub>Iniciar sesión</sub></td><td align="center"><img src="docs/capturas/inicio.png" width="220"><br><sub>Inicio (Técnico)</sub></td><td align="center"><img src="docs/capturas/inicio-supervisor.png" width="220"><br><sub>Inicio (Supervisor: Comparar)</sub></td><td align="center"><img src="docs/capturas/menu.png" width="220"><br><sub>Menú lateral por secciones</sub></td></tr>
+<tr><td align="center"><img src="docs/capturas/resumen.png" width="220"><br><sub>Resumen de la prueba</sub></td><td align="center"><img src="docs/capturas/historial.png" width="220"><br><sub>Historial con búsqueda</sub></td><td align="center"><img src="docs/capturas/historial-editar.png" width="220"><br><sub>Editar / eliminar (menú ⋮)</sub></td><td align="center"><img src="docs/capturas/comparacion-alerta.png" width="220"><br><sub>Comparar: alerta sobre 20 %</sub></td></tr>
+<tr><td align="center"><img src="docs/capturas/servidor-equipos.png" width="220"><br><sub>Equipos desde el microservicio (GET)</sub></td><td align="center"><img src="docs/capturas/sincronizacion.png" width="220"><br><sub>Sincronizar pruebas (POST)</sub></td><td align="center"><img src="docs/capturas/protocolos-servidor.png" width="220"><br><sub>CRUD de protocolos en el servidor</sub></td><td align="center"><img src="docs/capturas/clima-sin-internet.png" width="220"><br><sub>API externa sin conexión: mensaje de error</sub></td></tr>
+</table>
+
+Respuesta del microservicio en el navegador (`GET http://localhost:8080/api/equipos`):
+
+![API equipos](docs/capturas/backend-api-equipos.png)
+
 ## 4. Endpoints utilizados
 
 ### Microservicios propios (Spring Boot, vía API Gateway `http://10.0.2.2:8080/`)
@@ -145,10 +159,19 @@ keyPassword=<tu contraseña>
 Con ese archivo, `./gradlew assembleRelease` genera `app/build/outputs/apk/release/app-release.apk` ya firmado.
 Sin ese archivo, `assembleRelease` genera un APK **sin firmar** (por eso se usa el asistente de Android Studio).
 
-Capturas (agregar después de generar el APK):
+### Capturas de la firma
+
+Llave existente elegida en el asistente (contraseñas ocultas):
+
+![Llave .jks](docs/capturas/llave-jks.png)
+
+Variante **release** firmada con el alias de la llave:
+
+![Firma release](docs/capturas/firma-release.png)
+
+APK firmado generado en `app/release/app-release.apk`:
 
 ![APK firmado](docs/capturas/apk-firmado.png)
-![Llave .jks](docs/capturas/llave-jks.png)
 
 ---
 
