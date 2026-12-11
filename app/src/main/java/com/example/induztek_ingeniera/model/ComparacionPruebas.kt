@@ -29,7 +29,7 @@ data class ComparacionPruebas(
             a.id != b.id &&
                     a.codigoEquipo.equals(b.codigoEquipo, ignoreCase = true) &&
                     a.tipoPrueba.equals(b.tipoPrueba, ignoreCase = true) &&
-                    a.unidadMedicion.equals(b.unidadMedicion, ignoreCase = true)
+                    a.unidadMedicion.trim() == b.unidadMedicion.trim()
 
         /** Pruebas anteriores a [actual] que se pueden comparar con ella, la más reciente primero. */
         fun opcionesAnteriores(pruebas: List<Prueba>, actual: Prueba): List<Prueba> =

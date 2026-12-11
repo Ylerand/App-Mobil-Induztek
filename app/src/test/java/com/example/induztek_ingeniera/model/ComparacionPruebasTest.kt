@@ -35,6 +35,15 @@ class ComparacionPruebasTest {
         assertNull(ComparacionPruebas.buscar(listOf(actual, otroEquipo, otraUnidad, posterior), actual))
     }
 
+
+    @Test
+    fun buscar_noMezclaMiliohmsConMegaohms() {
+        val anterior = prueba(1, 13.0, 100, unidad = "mΩ")
+        val actual = prueba(2, 13.0, 200, unidad = "MΩ")
+        assertNull(ComparacionPruebas.buscar(listOf(anterior, actual), actual))
+    }
+
+
     @Test
     fun porcentaje_esNullSiElAnteriorEsCero() {
         val c = ComparacionPruebas(actual = prueba(2, 5.0, 200), anterior = prueba(1, 0.0, 100))
