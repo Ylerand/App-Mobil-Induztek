@@ -173,6 +173,10 @@ APK firmado generado en `app/release/app-release.apk`:
 
 ![APK firmado](docs/capturas/apk-firmado.png)
 
+**APK firmado:** `app/release/app-release.apk` (generado con Build → Generate Signed App Bundle / APK).
+
+**Ubicación de la llave .jks:** `C:\firma_JKS_InduzTek\InduzTek_ETV.jks` (alias `induzteK`). Por seguridad, la llave y sus contraseñas no se suben al repositorio.
+
 ---
 
 ## Arquitectura (MVVM)
